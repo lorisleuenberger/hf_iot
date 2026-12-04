@@ -22,9 +22,9 @@ Optional sind ein 3D-Druck-Gehäuse und zusätzliche Zimmerlampen. Für die Abga
 |---|---|---|---|
 | **A · ESPHome, Wecker lokal** | Erfüllt den Funktionsumfang im Entwurf. Alarm und Minigame laufen auf dem ESP32-S3. | Ein Gerät und die bestehende Home-Assistant-Installation. | CHF 100–150 Material, davon CHF 35–50 für CO₂. |
 | B · Weckerlogik in Home Assistant | Licht, Ton und Spiel benötigen zur Weckzeit eine Verbindung zur Zentrale. | Einrichtung in ESPHome und Home Assistant, laufender Betrieb der Zentrale für jeden Alarm. | Gleiches Materialbudget, zusätzlicher Aufwand für die verteilte Fehlersuche. |
-| C · Philips SmartSleep HF3519/01 plus CO₂-Anzeige | Das Kaufgerät bietet Licht- und Tonrampe. CO₂, Pfeilspiel und Home-Assistant-Steuerung wären separat zu lösen. | Weniger Montage, mehrere Geräte und Bedienoberflächen. | CHF 195.90 UVP für den Lichtwecker, dazu ein separates CO₂-Gerät. [Philips](https://www.philips.ch/c-p/HF3519_01) |
+| C · Philips SmartSleep HF3519/01 plus CO₂-Anzeige | Das Kaufgerät bietet Licht- und Tonrampe. CO₂, Pfeilspiel und Home-Assistant-Steuerung wären separat zu lösen. | Weniger Montage, mehrere Geräte und Bedienoberflächen. Umsetzung macht keinen Spass. | CHF 195.90 UVP für den Lichtwecker, dazu ein separates CO₂-Gerät. [Philips](https://www.philips.ch/c-p/HF3519_01) |
 
-**Entscheid für A.** Der Wecker bleibt nach der Zeitsynchronisation lokal bedienbar. ESPHome liefert die Treiber. Die bestehende Home-Assistant-Installation läuft als VM auf einem MacBook. Loris baut und testet das Gerät. Thomas nimmt die vorgeführten Funktionen ab. [Home-Assistant-Installation im Portfolio](../05%20-%20HomeAssistant/05B%20-%20HomeAssistant%20Installation.md)
+**Entscheid für A.** Der Wecker bleibt nach der Zeitsynchronisation lokal bedienbar. ESPHome liefert die Treiber. Die bestehende Home-Assistant-Installation läuft als VM auf einem MacBook. Ich baue und teste das Gerät. Thomas nimmt die vorgeführten Funktionen ab. [Home-Assistant-Installation im Portfolio](../05%20-%20HomeAssistant/05B%20-%20HomeAssistant%20Installation.md)
 
 ## System und Fertigprodukte
 
@@ -53,16 +53,49 @@ flowchart LR
 | Netzteil und Anschlussmaterial | Geregeltes 5-V-/5-A-Steckernetzteil, Sicherung, Verteiler, Kabel, Steckverbinder, Widerstand und Kondensator. | CHF 17–25 |
 | **Total** | **Planwerte inkl. Versandreserve im Anschlussmaterial. Gehäuse separat.** | **CHF 100–150** |
 
-**Verdrahtungsplan.** Das 5-V-Netzteil speist über Sicherung und Verteiler den Streifen, den Pegelwandler, den Verstärker und den 5-V-Eingang des DevKits. Alle Module teilen GND. OLED und SCD41 hängen am 3,3-V-I²C-Bus. Beim Flashen über USB wird die externe 5-V-Zufuhr am DevKit getrennt. [Espressif](https://docs.espressif.com/projects/esp-idf/en/v4.4.3/esp32s3/hw-reference/esp32s3/user-guide-devkitc-1.html)
+## Verdrahtungsplan
 
-| Signal | Geplante Pins und Anschlüsse |
+```mermaid
+flowchart TB
+    PSU["5-V-/5-A-Netzteil"]
+    FUSE["Sicherung F1"]
+    DIST["Verteiler · +5 V und GND"]
+    ESP["ESP32-S3 DevKitC-1"]
+    BUFFER["SN74AHCT125 · DIP-14"]
+    STRIP["SK6812 RGBW · Streifenanfang"]
+    AMP["MAX98357A"]
+    SPEAKER["Lautsprecher · 4 Ω / 3 W"]
+    BUS["Gemeinsamer I²C-Bus"]
+    OLED["OLED · 0x3C angenommen"]
+    CO2["SCD41 · 0x62"]
+    PAD["D-Pad · gemeinsame Masse"]
+
+    PSU -->|"+5 V"| FUSE -->|"+5 V"| DIST
+    PSU ---|"GND"| DIST
+    DIST -->|"+5 V an 5V · GND an G"| ESP
+    DIST -->|"+5 V an Pin 14 · GND an Pin 7"| BUFFER
+    DIST -->|"+5 V und GND"| STRIP
+    DIST -->|"+5 V an VIN · GND an GND"| AMP
+    ESP -->|"GPIO10 an 1A (Pin 2)"| BUFFER
+    BUFFER -->|"1Y (Pin 3) über 330 Ω an DIN"| STRIP
+    ESP -->|"GPIO11 → BCLK · GPIO12 → LRCLK · GPIO13 → DIN"| AMP
+    AMP ---|"SPK+ und SPK−"| SPEAKER
+    ESP ---|"3V3, GND, GPIO8 → SDA, GPIO9 → SCL"| BUS
+    BUS ---|"VCC, GND, SDA, SCL"| OLED
+    BUS ---|"VCC, GND, SDA, SCL"| CO2
+    ESP ---|"GPIO4 / 5 / 6 / 7 / 14 und GND"| PAD
+```
+
+| Anschluss | Details für den Aufbau |
 |---|---|
-| I²C | GPIO8 SDA / GPIO9 SCL, OLED 0x3C als Annahme, SCD41 0x62 |
-| LED | GPIO10 → SN74AHCT125 → 330 Ω → DIN. 1000 µF (mind. 10 V) zwischen 5 V und GND beim LED-Eingang. |
-| Audio | GPIO11 BCLK / GPIO12 LRCLK / GPIO13 DIN. Lautsprecher an beide Lautsprecherausgänge des MAX98357A. |
-| D-Pad | GPIO4/5/6/7 für oben/rechts/unten/links, ein optionaler Mittelkontakt an GPIO14. Pull-ups, Schaltkontakte gegen GND, 25 ms Entprellung. |
+| Versorgung | F1 sitzt in der +5-V-Leitung vor dem Verteiler. Die Module teilen GND. Beim Flashen über USB die externe 5-V-Zufuhr am DevKit trennen. [Espressif](https://docs.espressif.com/projects/esp-idf/en/v4.4.3/esp32s3/hw-reference/esp32s3/user-guide-devkitc-1.html#power-supply-options) |
+| Pegelwandler | Pin 1 (1OE) an GND. 100 nF direkt zwischen Pin 14 und 7. Die ungenutzten OE-Pins 4/10/13 an +5 V und die Eingänge 5/9/12 an GND legen. Die Ausgänge 6/8/11 bleiben offen. [TI-Datenblatt](https://www.ti.com/lit/ds/symlink/sn74ahct125.pdf) |
+| LED-Eingang | 330 Ω in Serie möglichst nahe an DIN. 1000 µF (mind. 10 V) parallel an den Streifenanfang, Pluspol an +5 V und Minuspol an GND. [Adafruit](https://learn.adafruit.com/adafruit-neopixel-uberguide/best-practices) |
+| OLED und SCD41 | Beide Module parallel an SDA und SCL anschliessen. Falls auf den Modulen keine Pull-ups bestückt sind, je 4,7 kΩ von SDA und SCL nach 3V3 einsetzen. |
+| Lautsprecher | Je eine Ader an SPK+ und SPK−. Beide Anschlüsse sind Verstärkerausgänge. [Analog Devices](https://www.analog.com/media/en/technical-documentation/data-sheets/max98357a-max98357b.pdf) |
+| D-Pad | GPIO4 oben, GPIO5 rechts, GPIO6 unten, GPIO7 links, GPIO14 optional Mitte. Gemeinsamen Kontakt an GND anschliessen. Interne Pull-ups aktivieren und mit 25 ms entprellen. |
 
-## Weckablauf und kritische Teilsysteme
+## Weckablauf
 
 ```mermaid
 flowchart LR
@@ -79,7 +112,9 @@ flowchart LR
     S -->|"Nächstes Weckdatum"| W
 ```
 
-Der ESP führt die per SNTP synchronisierte Uhrzeit bei einem Verbindungsabbruch weiter. Beim Wecken hat die Weckerlogik Vorrang vor der Lichtsteuerung. Der ESP speichert das bestätigte Weckdatum dauerhaft und sperrt so den gleichen Termin. Bei der Zeitumstellung gilt für die übersprungene Stunde 03:00, für die doppelte Stunde der erste passende Zeitpunkt. Nach einem verpassten Wecktermin wird am nächsten Tag wieder geweckt. [ESPHome SNTP](https://esphome.io/components/time/sntp/) · [ESPHome API](https://esphome.io/components/api/)
+Der ESP führt die per SNTP synchronisierte Uhrzeit bei einem Verbindungsabbruch weiter. Beim Wecken hat die Weckerlogik Vorrang vor der Lichtsteuerung. Der ESP speichert das bestätigte Weckdatum dauerhaft und sperrt so den gleichen Termin. Nach einem verpassten Wecktermin wird am nächsten Tag wieder geweckt. [ESPHome SNTP](https://esphome.io/components/time/sntp/) · [ESPHome API](https://esphome.io/components/api/)
+
+## Risikoanalyse
 
 | Kritisches Teilsystem | Bewertung und Massnahme |
 |---|---|
@@ -100,7 +135,7 @@ Die Stromauslegung ist berechnet, die Test-Firmware kompiliert und die Weckerlog
 
 ## Testkonzept
 
-Loris protokolliert Soll, Ist und Ergebnis. Als Belege dienen Strommessung, ESPHome-Log und ein kurzes Video der Wecksequenz.
+Ich protokolliere Soll, Ist und Ergebnis. Als Belege dienen Strommessung, ESPHome-Log und ein kurzes Video der Wecksequenz.
 
 | Test | Durchführung und Soll-Ergebnis |
 |---|---|
@@ -108,7 +143,7 @@ Loris protokolliert Soll, Ist und Ergebnis. Als Belege dienen Strommessung, ESPH
 | T2 · Anzeige (A2) | Uhr mit Home Assistant vergleichen, CO₂ in Raumluft und nach Lüftung beobachten. OLED und Home Assistant zeigen denselben Messwert. Bei ausbleibenden Messungen zeigt das OLED nach 90 s „–“. |
 | T3 · Wecken und Spiel (A3–A4) | Testzeit setzen und beide Rampen messen. Licht startet 15 min, Ton 60 s vor der Weckzeit. Eine falsche Taste setzt den Fortschritt zurück. Richtige Pfeilfolge und HA-Stopp in getrennten Durchläufen prüfen. Licht und Ton enden jeweils. |
 | T4 · Ausfälle (A5) | Nach Synchronisation zuerst Home Assistant, dann WLAN trennen. Der Alarm startet trotzdem und lässt sich am D-Pad beenden. Nach Neustart ohne Zeitquelle bleibt er bis zur Synchronisation gesperrt. |
-| T5 · Zeitgrenzen (A3, A5) | Weckzeit kurz nach Mitternacht setzen. Die Lichtrampe beginnt am Vortag. Zeitumstellungen mit vorgegebenen Uhrzeiten simulieren. Nach Bestätigung bleibt derselbe Termin auch nach Neustart gesperrt. |
+| T5 · Tageswechsel und Neustart (A3, A5) | Weckzeit kurz nach Mitternacht setzen. Die Lichtrampe beginnt am Vortag. Nach Bestätigung bleibt derselbe Termin auch nach Neustart gesperrt. |
 
 ## Einführung und Migration
 
